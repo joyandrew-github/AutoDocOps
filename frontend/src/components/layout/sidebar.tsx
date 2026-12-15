@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/lib/store'
 import {
-  LayoutDashboard, FolderGit2, MessageSquare, Share2, FileText,
+  LayoutDashboard, FolderGit2, MessageSquare, FileText,
   Boxes, BarChart3, Search, ListChecks, Settings, Moon, Sun, PanelLeftClose, PanelLeft, Plug,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -13,7 +13,6 @@ const navItems = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/repositories', label: 'Repositories', icon: FolderGit2 },
   { href: '/chat', label: 'AI Chat', icon: MessageSquare },
-  { href: '/graph', label: 'Knowledge Graph', icon: Share2 },
   { href: '/docs', label: 'Documentation', icon: FileText },
   { href: '/architecture', label: 'Architecture', icon: Boxes },
   { href: '/impact', label: 'Impact Analysis', icon: BarChart3 },

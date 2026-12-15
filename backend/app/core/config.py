@@ -70,6 +70,11 @@ class Settings(BaseSettings):
     EMBEDDING_DIMENSION: int = 1536
     OPENAI_API_KEY: str = ""
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
+
+    # LLM Documentation & Intelligence (OpenAI-compatible / NVIDIA NIM)
+    LLM_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
+    LLM_API_KEY: str = ""
+    LLM_MODEL: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
     EMBEDDING_BATCH_SIZE: int = 100
     EMBEDDING_MAX_TOKENS: int = 8191
     CHUNK_SIZE: int = 512

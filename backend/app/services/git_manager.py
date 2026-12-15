@@ -1,4 +1,5 @@
 import re
+import threading
 from pathlib import Path
 from git import Repo, GitCommandError, InvalidGitRepositoryError
 from app.core.config import settings
@@ -40,9 +41,19 @@ class PermissionDeniedError(GitError):
 class GitManager:
     """Manages Git repository clone and pull operations."""
 
+    _locks_guard = threading.Lock()
+    _repo_locks: dict[str, threading.Lock] = {}
+
     def __init__(self, workspace_dir: str | None = None):
-        self.workspace_dir = Path(workspace_dir or settings.REPOSITORY_WORKSPACE)
+        self.workspace_dir = Path(workspace_dir or settings.REPOSITORY_WORKSPACE).resolve()
         self.workspace_dir.mkdir(parents=True, exist_ok=True)
+
+    @classmethod
+    def _get_lock(cls, key: str) -> threading.Lock:
+        with cls._locks_guard:
+            if key not in cls._repo_locks:
+                cls._repo_locks[key] = threading.Lock()
+            return cls._repo_locks[key]
 
     def validate_url(self, url: str) -> bool:
         """Validate that the URL is a valid Git HTTPS URL."""
@@ -72,20 +83,47 @@ class GitManager:
             raise InvalidRepositoryError(f"Invalid repository URL: {url}")
 
         local_path = self.get_local_path(url)
+        lock = self._get_lock(str(local_path))
+
+        with lock:
+            try:
+                if local_path.exists() and (local_path / ".git").exists():
+                    return self._pull(local_path, url)
+                else:
+                    return self._clone(url, local_path)
+            except GitCommandError as e:
+                self._handle_git_error(e, url)
+                raise  # unreachable but satisfies type checker
+
+    def cleanup_path(self, path: str | Path | None) -> None:
+        """Remove a cloned repository directory from local disk."""
+        if not path:
+            return
+        target = Path(path)
+        if not target.exists():
+            return
+        import os
+        import shutil
+        import stat
+
+        def _remove_readonly(func, p, _exc_info):
+            os.chmod(p, stat.S_IWRITE)
+            func(p)
 
         try:
-            if local_path.exists() and (local_path / ".git").exists():
-                return self._pull(local_path, url)
-            else:
-                return self._clone(url, local_path)
-        except GitCommandError as e:
-            self._handle_git_error(e, url)
-            raise  # unreachable but satisfies type checker
+            shutil.rmtree(target, onerror=_remove_readonly)
+            logger.info(f"Cleaned up temporary local repository directory: {target}")
+        except Exception as e:
+            logger.warning(f"Failed to clean up local directory {target}: {e}")
 
     def _clone(self, url: str, local_path: Path) -> tuple[Path, str | None]:
         """Clone a repository."""
         logger.info(f"Cloning repository: {url} -> {local_path}")
-        local_path.mkdir(parents=True, exist_ok=True)
+        if local_path.exists():
+            logger.warning(f"Cleaning existing non-git directory before clone: {local_path}")
+            self.cleanup_path(local_path)
+
+        local_path.parent.mkdir(parents=True, exist_ok=True)
         repo = Repo.clone_from(url, str(local_path), progress=None)
         default_branch = self._get_default_branch(repo)
         logger.info(f"Clone completed. Branch: {default_branch}")
@@ -122,7 +160,7 @@ class GitManager:
 
         if "authentication" in stderr or "403" in stderr:
             raise AuthenticationError(f"Authentication failed for {url}: {error}")
-        elif "not found" in stderr or "404" in stderr or status == 128:
+        elif "not found" in stderr or "404" in stderr or "does not exist" in stderr:
             raise RepositoryNotFoundError(f"Repository not found: {url}")
         elif "permission denied" in stderr or "permission" in stderr:
             raise PermissionDeniedError(f"Permission denied for {url}: {error}")

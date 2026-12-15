@@ -279,14 +279,6 @@ export default function RepositoriesPage() {
                           </Button>
                         </Link>
 
-                        <Link href={`/graph?repoId=${repo.id}`}>
-                          <Button size="sm" variant="secondary" className="flex items-center gap-1 text-xs">
-                            <Share2 className="h-3.5 w-3.5 text-primary" />
-                            Knowledge Graph
-                            <ArrowUpRight className="h-3 w-3 opacity-60" />
-                          </Button>
-                        </Link>
-
                         <Link href={`/docs?repoId=${repo.id}`}>
                           <Button size="sm" variant="ghost" className="flex items-center gap-1 text-xs">
                             <FileText className="h-3.5 w-3.5" />
@@ -378,11 +370,6 @@ export default function RepositoriesPage() {
                       <Link href={`/architecture?repoId=${cr.id === 4 ? 10 : 9}`}>
                         <Button size="sm" variant="secondary" className="text-xs">
                           Architecture
-                        </Button>
-                      </Link>
-                      <Link href={`/graph?repoId=${cr.id === 4 ? 10 : 9}`}>
-                        <Button size="sm" variant="secondary" className="text-xs">
-                          Knowledge Graph
                         </Button>
                       </Link>
                     </div>

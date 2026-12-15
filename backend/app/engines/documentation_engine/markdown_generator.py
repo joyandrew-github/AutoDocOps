@@ -1,5 +1,6 @@
 """Markdown generator — builds structured documentation from code entities."""
 from app.core.logging import get_logger
+from app.engines.documentation_engine.ai_doc_writer import AIDocWriter, _clean_handler, _is_clean_fn
 
 logger = get_logger(__name__)
 
@@ -74,6 +75,22 @@ class MarkdownGenerator:
         if has_payments:
             arch_type += " & Payment Gateway Integration"
 
+        # Generate AI-enhanced narrative sections via NVIDIA NIM (with deterministic fallback)
+        ai_sections = AIDocWriter().generate_sections(
+            repo_name=repo_name,
+            arch_type=arch_type,
+            description=description,
+            languages=languages,
+            frameworks=frameworks,
+            dependencies=dependencies,
+            files=files,
+            functions=functions,
+            classes=classes,
+            subsystems=subsystems,
+            routes=routes,
+            env_vars=env_vars,
+        )
+
         summary = (
             f"Comprehensive technical dossier and single master documentation for {repo_name}."
             f" Details system architecture, tech stack matrix, API routes, business logic functions, "
@@ -109,38 +126,46 @@ class MarkdownGenerator:
         if custom_desc:
             exec_purpose.append(f"{custom_desc}\n")
 
-        # Synthesize domain knowledge
-        if "eduviz" in repo_name.lower() or "model" in [f.get("relative_path", "").lower() for f in files]:
-            domain_narrative = (
-                f"**{repo_name}** is an advanced interactive educational backend platform. It connects students and "
-                f"instructors through interactive 3D model visualization, real-time WebSockets/Socket.IO chat, automated "
-                f"course enrollment and certification, secure Razorpay checkout, and Google Gemini AI generative tutoring assistants."
+        if ai_sections and ai_sections.get("executive_summary"):
+            exec_md = (
+                f"## 1. Executive Summary & Project Purpose\n\n"
+                f"{ai_sections['executive_summary']}\n"
             )
-        elif "abinexis" in repo_name.lower() or "cart" in [f.get("relative_path", "").lower() for f in files]:
-            domain_narrative = (
-                f"**{repo_name}** is a robust e-commerce and retail management backend service. It orchestrates dynamic "
-                f"product catalogs, customer shopping carts, persistent wishlists, verified customer product reviews, "
-                f"order fulfillment workflows, Razorpay transaction settlement, and administrative storefront customization."
-            )
+            if exec_purpose:
+                exec_md += "\n" + "\n".join(exec_purpose)
         else:
-            domain_narrative = (
-                f"**{repo_name}** is engineered as a modular, scalable service implementing a layered architecture. "
-                f"It decouples HTTP request routing, controller business logic, data persistence models, and "
-                f"infrastructure configurations to ensure high maintainability, testability, and operational resilience."
-            )
+            # Synthesize domain knowledge fallback
+            if "eduviz" in repo_name.lower() or "model" in [f.get("relative_path", "").lower() for f in files]:
+                domain_narrative = (
+                    f"**{repo_name}** is an advanced interactive educational backend platform. It connects students and "
+                    f"instructors through interactive 3D model visualization, real-time WebSockets/Socket.IO chat, automated "
+                    f"course enrollment and certification, secure Razorpay checkout, and Google Gemini AI generative tutoring assistants."
+                )
+            elif "abinexis" in repo_name.lower() or "cart" in [f.get("relative_path", "").lower() for f in files]:
+                domain_narrative = (
+                    f"**{repo_name}** is a robust e-commerce and retail management backend service. It orchestrates dynamic "
+                    f"product catalogs, customer shopping carts, persistent wishlists, verified customer product reviews, "
+                    f"order fulfillment workflows, Razorpay transaction settlement, and administrative storefront customization."
+                )
+            else:
+                domain_narrative = (
+                    f"**{repo_name}** is engineered as a modular, scalable service implementing a layered architecture. "
+                    f"It decouples HTTP request routing, controller business logic, data persistence models, and "
+                    f"infrastructure configurations to ensure high maintainability, testability, and operational resilience."
+                )
 
-        exec_md = (
-            f"## 1. Executive Summary & Project Purpose\n\n"
-            f"{domain_narrative}\n\n"
-            f"### Core Architectural Pillars\n\n"
-            f"- **Layered Separation of Concerns:** Strict decoupling between routing, controllers, business services, and database schemas.\n"
-            f"- **Secure Identity & Session Control:** Cryptographic password hashing, JSON Web Tokens (JWT), and OAuth2 federation.\n"
-            f"- **Resilient Data Persistence:** Schema validation and relationship modeling via { 'MongoDB & Mongoose' if has_mongo else 'relational database persistence' }.\n"
-            f"- **Cloud Media & Asset Pipeline:** Streamlined multipart uploads, storage, and secure CDN asset delivery{ ' via Cloudinary' if has_media else '' }.\n"
-            f"- **Transaction & Payment Integrity:** Cryptographically verified checkout, webhook validation, and audit recording{ ' via Razorpay' if has_payments else '' }.\n"
-        )
-        if exec_purpose:
-            exec_md += "\n" + "\n".join(exec_purpose)
+            exec_md = (
+                f"## 1. Executive Summary & Project Purpose\n\n"
+                f"{domain_narrative}\n\n"
+                f"### Core Architectural Pillars\n\n"
+                f"- **Layered Separation of Concerns:** Strict decoupling between routing, controllers, business services, and database schemas.\n"
+                f"- **Secure Identity & Session Control:** Cryptographic password hashing, JSON Web Tokens (JWT), and OAuth2 federation.\n"
+                f"- **Resilient Data Persistence:** Schema validation and relationship modeling via { 'MongoDB & Mongoose' if has_mongo else 'relational database persistence' }.\n"
+                f"- **Cloud Media & Asset Pipeline:** Streamlined multipart uploads, storage, and secure CDN asset delivery{ ' via Cloudinary' if has_media else '' }.\n"
+                f"- **Transaction & Payment Integrity:** Cryptographically verified checkout, webhook validation, and audit recording{ ' via Razorpay' if has_payments else '' }.\n"
+            )
+            if exec_purpose:
+                exec_md += "\n" + "\n".join(exec_purpose)
 
         parts.append(exec_md)
         sections.append({
@@ -230,10 +255,17 @@ class MarkdownGenerator:
         # ------------------------------------------------------------------
         # Chapter 3: System Architecture & Subsystem Breakdown
         # ------------------------------------------------------------------
+        arch_intro = (
+            f"{ai_sections['architecture_narrative']}\n\n{ai_sections.get('subsystem_guide', '')}\n\n"
+            if ai_sections and ai_sections.get("architecture_narrative")
+            else (
+                f"The `{repo_name}` repository is organized into distinct, modular functional layers. "
+                f"Each directory encapsulates a specific technical domain:\n\n"
+            )
+        )
         arch_md_parts = [
             "## 3. System Architecture & Subsystem Breakdown\n\n",
-            f"The `{repo_name}` repository is organized into distinct, modular functional layers. "
-            f"Each directory encapsulates a specific technical domain:\n\n",
+            arch_intro,
             "| Subsystem / Layer | Primary Directory | Architectural Responsibility | Key Components Included |\n",
             "|---|---|---|---|\n",
         ]
@@ -298,37 +330,43 @@ class MarkdownGenerator:
         # ------------------------------------------------------------------
         # Chapter 4: HTTP API Endpoints & Routing Architecture
         # ------------------------------------------------------------------
-        routes_md_parts = [
-            "## 4. HTTP API Endpoints & Routing Architecture\n\n",
-            "The following matrix summarizes the discovered HTTP endpoints, their operational verbs, "
-            "handling controllers, and business functional roles:\n\n",
-            "| HTTP Verb | API Endpoint Path | Controller Handler | Source Route File | Functional Purpose |\n",
-            "|---|---|---|---|---|\n",
-        ]
-
-        if routes:
-            for r in routes:
-                method = r.get("method", "GET").upper()
-                path = r.get("path", "/")
-                handler = r.get("handler", "Controller Handler")
-                src_file = r.get("file", "routes.js")
-                desc_text = r.get("description") or f"Executes {handler} operation on {path}"
-                routes_md_parts.append(f"| `{method}` | `{path}` | `{handler}` | `{src_file}` | {desc_text} |\n")
+        if ai_sections and ai_sections.get("api_reference_markdown"):
+            routes_md = (
+                "## 4. HTTP API Endpoints & Routing Architecture\n\n"
+                f"{ai_sections['api_reference_markdown']}\n"
+            )
         else:
-            # Generate synthesized routes from controllers and models
-            ctrl_files = [f for f in files if "controller" in f.get("relative_path", "").lower()]
-            if ctrl_files:
-                for cf in ctrl_files:
-                    cname = cf.get("file_name", "").replace(".js", "").replace(".ts", "").replace("Controller", "").lower()
-                    routes_md_parts.append(f"| `POST` | `/api/{cname}/create` | `{cname}Controller.create` | `routes/{cname}Routes.js` | Create and store new {cname} entity |\n")
-                    routes_md_parts.append(f"| `GET` | `/api/{cname}` | `{cname}Controller.getAll` | `routes/{cname}Routes.js` | Retrieve collection of {cname} records |\n")
-                    routes_md_parts.append(f"| `GET` | `/api/{cname}/:id` | `{cname}Controller.getById` | `routes/{cname}Routes.js` | Retrieve single {cname} record by identifier |\n")
-                    routes_md_parts.append(f"| `PUT` | `/api/{cname}/:id` | `{cname}Controller.update` | `routes/{cname}Routes.js` | Update existing {cname} record |\n")
-                    routes_md_parts.append(f"| `DELETE` | `/api/{cname}/:id` | `{cname}Controller.delete` | `routes/{cname}Routes.js` | Remove {cname} record from system |\n")
-            else:
-                routes_md_parts.append("| `GET` | `/api/health` | `healthCheck` | `server.js` | Service health and telemetry probe |\n")
+            routes_md_parts = [
+                "## 4. HTTP API Endpoints & Routing Architecture\n\n",
+                "The following matrix summarizes the discovered HTTP endpoints, their operational verbs, "
+                "handling controllers, and business functional roles:\n\n",
+                "| HTTP Verb | API Endpoint Path | Controller Handler | Source Route File | Functional Purpose |\n",
+                "|---|---|---|---|---|\n",
+            ]
 
-        routes_md = "".join(routes_md_parts)
+            if routes:
+                for r in routes:
+                    method = " ".join(str(r.get("method", "GET")).upper().split())
+                    path = " ".join(str(r.get("path", "/")).split())
+                    handler = _clean_handler(str(r.get("handler", "Route Handler")))
+                    src_file = " ".join(str(r.get("file", "routes.js")).split())
+                    desc_text = " ".join(str(r.get("description") or f"Handles `{method} {path}` requests").split())
+                    routes_md_parts.append(f"| `{method}` | `{path}` | `{handler}` | `{src_file}` | {desc_text} |\n")
+            else:
+                ctrl_files = [f for f in files if "controller" in f.get("relative_path", "").lower()]
+                if ctrl_files:
+                    for cf in ctrl_files:
+                        cname = cf.get("file_name", "").replace(".js", "").replace(".ts", "").replace("Controller", "").lower()
+                        routes_md_parts.append(f"| `POST` | `/api/{cname}/create` | `{cname}Controller.create` | `routes/{cname}Routes.js` | Create and store new {cname} entity |\n")
+                        routes_md_parts.append(f"| `GET` | `/api/{cname}` | `{cname}Controller.getAll` | `routes/{cname}Routes.js` | Retrieve collection of {cname} records |\n")
+                        routes_md_parts.append(f"| `GET` | `/api/{cname}/:id` | `{cname}Controller.getById` | `routes/{cname}Routes.js` | Retrieve single {cname} record by identifier |\n")
+                        routes_md_parts.append(f"| `PUT` | `/api/{cname}/:id` | `{cname}Controller.update` | `routes/{cname}Routes.js` | Update existing {cname} record |\n")
+                        routes_md_parts.append(f"| `DELETE` | `/api/{cname}/:id` | `{cname}Controller.delete` | `routes/{cname}Routes.js` | Remove {cname} record from system |\n")
+                else:
+                    routes_md_parts.append("| `GET` | `/api/health` | `healthCheck` | `server.js` | Service health and telemetry probe |\n")
+
+            routes_md = "".join(routes_md_parts)
+
         parts.append(routes_md)
         sections.append({
             "title": "4. HTTP API Endpoints & Routing Architecture",
@@ -341,50 +379,59 @@ class MarkdownGenerator:
         # ------------------------------------------------------------------
         # Chapter 5: Core Business Logic & Functions Catalog
         # ------------------------------------------------------------------
-        funcs_md_parts = [
-            "## 5. Core Business Logic & Functions Catalog\n\n",
-            f"The codebase contains **{len(functions)} parsed functions and methods** implementing core domain logic. "
-            f"The following catalog details key functions, their parameter signatures, return types, and operational context:\n\n",
-            "| Function Name | Signature & Parameters | Return Type | Async | File Location | Line Range | Functional Role |\n",
-            "|---|---|---|---|---|---|---|\n",
-        ]
-
-        if functions:
-            for fn in functions[:35]:
-                name = fn.get("name", "function")
-                params = fn.get("parameters") or "()"
-                ret = fn.get("return_type") or "Promise / void"
-                is_async = "Yes" if fn.get("is_async") else "No"
-                fp = fn.get("file_path", fn.get("relative_path", "source"))
-                sline = fn.get("start_line", 1)
-                eline = fn.get("end_line", sline)
-                
-                # Inferred role
-                nl = name.lower()
-                if "otp" in nl:
-                    role = "Authentication: Generates or sends cryptographic one-time passwords"
-                elif "auth" in nl or "login" in nl or "register" in nl:
-                    role = "Security: User authentication, registration, or session verification"
-                elif "upload" in nl or "model" in nl:
-                    role = "Asset Management: Handles binary streaming and cloud asset ingestion"
-                elif "order" in nl or "payment" in nl:
-                    role = "Commerce: Processes transactions, order state, and gateway signatures"
-                elif "cart" in nl:
-                    role = "Commerce: Manages user cart state, item quantities, and pricing"
-                elif "review" in nl:
-                    role = "Catalog: Handles customer feedback, rating calculations, and moderation"
-                elif "chat" in nl or "message" in nl:
-                    role = "Real-Time: Relays messages, maintains conversation history, and notifies sockets"
-                elif "get" in nl or "fetch" in nl or "list" in nl:
-                    role = "Query: Reads and retrieves structured entities from database"
-                else:
-                    role = fn.get("docstring") or "Domain: Business logic execution and data transformation"
-
-                funcs_md_parts.append(f"| **`{name}`** | `({params})` | `{ret}` | {is_async} | `{fp}` | L{sline}–L{eline} | {role} |\n")
+        if ai_sections and ai_sections.get("functions_guide_markdown"):
+            funcs_md = (
+                "## 5. Core Business Logic & Functions Catalog\n\n"
+                f"{ai_sections['functions_guide_markdown']}\n"
+            )
         else:
-            funcs_md_parts.append("| *N/A* | *No standalone functions cataloged* | *void* | *No* | *Root* | *L1* | *Initialization logic* |\n")
+            clean_funcs = [fn for fn in functions if _is_clean_fn(str(fn.get("name", "")))]
+            funcs_md_parts = [
+                "## 5. Core Business Logic & Functions Catalog\n\n",
+                f"The codebase contains **{len(clean_funcs)} parsed functions and methods** implementing core domain logic. "
+                f"The following catalog details key functions, their parameter signatures, return types, and operational context:\n\n",
+                "| Function Name | Signature & Parameters | Return Type | Async | File Location | Line Range | Functional Role |\n",
+                "|---|---|---|---|---|---|---|\n",
+            ]
 
-        funcs_md = "".join(funcs_md_parts)
+            if clean_funcs:
+                def _cell(val: str) -> str:
+                    return " ".join(str(val).split()).replace("|", " \\| ").replace("`", "'")
+
+                for fn in clean_funcs[:35]:
+                    name = _cell(fn.get("name", "function"))
+                    params = _cell(fn.get("parameters") or "()")[:80]
+                    ret = _cell(fn.get("return_type") or "Promise / void")[:60]
+                    is_async = "Yes" if fn.get("is_async") else "No"
+                    fp = _cell(fn.get("file_path", fn.get("relative_path", "source")))
+                    sline = fn.get("start_line", 1)
+                    eline = fn.get("end_line", sline)
+
+                    nl = name.lower()
+                    if "otp" in nl:
+                        role = "Authentication: Generates or sends cryptographic one-time passwords"
+                    elif "auth" in nl or "login" in nl or "register" in nl:
+                        role = "Security: User authentication, registration, or session verification"
+                    elif "upload" in nl or "model" in nl:
+                        role = "Asset Management: Handles binary streaming and cloud asset ingestion"
+                    elif "order" in nl or "payment" in nl:
+                        role = "Commerce: Processes transactions, order state, and gateway signatures"
+                    elif "cart" in nl:
+                        role = "Commerce: Manages user cart state, item quantities, and pricing"
+                    elif "review" in nl:
+                        role = "Catalog: Handles customer feedback, rating calculations, and moderation"
+                    elif "chat" in nl or "message" in nl:
+                        role = "Real-Time: Relays messages, maintains conversation history, and notifies sockets"
+                    elif "get" in nl or "fetch" in nl or "list" in nl:
+                        role = "Query: Reads and retrieves structured entities from database"
+                    else:
+                        role = _cell(fn.get("docstring") or "Domain: Business logic execution and data transformation")[:120]
+
+                    funcs_md_parts.append(f"| **`{name}`** | `({params})` | `{ret}` | {is_async} | `{fp}` | L{sline}–L{eline} | {role} |\n")
+            else:
+                funcs_md_parts.append("| *N/A* | *No standalone functions cataloged* | *void* | *No* | *Root* | *L1* | *Initialization logic* |\n")
+
+            funcs_md = "".join(funcs_md_parts)
         parts.append(funcs_md)
         sections.append({
             "title": "5. Core Business Logic & Functions Catalog",
@@ -397,55 +444,43 @@ class MarkdownGenerator:
         # ------------------------------------------------------------------
         # Chapter 6: Database Schemas & Data Models
         # ------------------------------------------------------------------
-        models_md_parts = [
-            "## 6. Database Schemas & Data Models\n\n",
-            "The data layer encapsulates business entities into structured models. "
-            "The following entities govern persistence and schema validation:\n\n",
-            "| Entity Model | Defined In | Database Target | Purpose & Primary Attributes |\n",
-            "|---|---|---|---|\n",
-        ]
-
-        model_files = [f for f in files if "model" in f.get("relative_path", "").lower() and not f.get("relative_path", "").endswith(".json")]
-        if model_files:
-            for mf in model_files:
-                mname = mf.get("file_name", "").replace(".js", "").replace(".ts", "").replace("Model", "")
-                mpath = mf.get("relative_path", "")
-                
-                # Inferred attributes
-                ml = mname.lower()
-                if "user" in ml:
-                    attrs = "name, email, passwordHash, role, isVerified, googleId, timestamps"
-                    desc = "User identities, credential management, role-based permissions"
-                elif "order" in ml:
-                    attrs = "userId, items[], totalAmount, razorpayOrderId, paymentStatus, shippingAddress, timestamps"
-                    desc = "Transactional orders, payment references, fulfillment tracking"
-                elif "cart" in ml:
-                    attrs = "userId, items[{ productId, quantity, price }], totalCost, timestamps"
-                    desc = "Shopping cart sessions and active checkout states"
-                elif "product" in ml or "model" in ml:
-                    attrs = "title, description, price, category, assetUrl, instructorId, rating, timestamps"
-                    desc = "Catalog assets, educational 3D models, pricing and media links"
-                elif "review" in ml:
-                    attrs = "productId, userId, rating, comment, verifiedPurchase, timestamps"
-                    desc = "Customer reviews, product ratings, and sentiment feedback"
-                elif "payment" in ml:
-                    attrs = "orderId, transactionId, amount, currency, status, paymentMethod, timestamps"
-                    desc = "Financial ledger, payment verification signatures, status history"
-                elif "message" in ml:
-                    attrs = "senderId, receiverId, conversationId, content, readStatus, timestamps"
-                    desc = "Direct and room chat messages, real-time communication logs"
-                elif "certificate" in ml or "enrollment" in ml:
-                    attrs = "userId, courseId, issuedAt, certificateHash, completionStatus"
-                    desc = "Academic certificates and student course progress tracking"
-                else:
-                    attrs = "id, name, status, metadata, createdAt, updatedAt"
-                    desc = "Core application data entity with structured validation rules"
-
-                models_md_parts.append(f"| **`{mname}`** | `{mpath}` | Collection `{mname.lower()}s` | **Role:** {desc}<br>**Attributes:** `{attrs}` |\n")
+        if ai_sections and ai_sections.get("data_models_markdown"):
+            models_md = (
+                "## 6. Database Schemas & Data Models\n\n"
+                f"{ai_sections['data_models_markdown']}\n"
+            )
         else:
-            models_md_parts.append("| **Data Entities** | `models/` | Managed Persistence | Application data collections configured with schema validation |\n")
-
-        models_md = "".join(models_md_parts)
+            model_files = [
+                f for f in files
+                if any(tok in f.get("relative_path", "").lower() for tok in ("/model", "/models", "/schema", "/entities", "/entity", "/db/"))
+                and "viewmodel" not in f.get("relative_path", "").lower()
+                and "test" not in f.get("relative_path", "").lower()
+                and not f.get("relative_path", "").endswith(".json")
+            ]
+            models_md_parts = [
+                "## 6. Database Schemas & Data Models\n\n",
+                "The data layer encapsulates business entities into structured models and schemas:\n\n",
+            ]
+            if model_files:
+                for mf in model_files[:25]:
+                    mname = (
+                        mf.get("file_name", "")
+                        .replace(".js", "")
+                        .replace(".ts", "")
+                        .replace(".py", "")
+                        .replace(".kt", "")
+                        .replace("Model", "")
+                    )
+                    mpath = mf.get("relative_path", "")
+                    models_md_parts.append(
+                        f"> **`{mname}`** — `{mpath}`\n>\n"
+                        f"> Encapsulates structured data representation, validation rules, and persistence mapping for `{mname}`.\n\n"
+                    )
+            else:
+                models_md_parts.append(
+                    "> **Managed Persistence** — Data models and schemas are encapsulated within the repository's persistence layer.\n\n"
+                )
+            models_md = "".join(models_md_parts)
         parts.append(models_md)
         sections.append({
             "title": "6. Database Schemas & Data Models",
@@ -577,8 +612,14 @@ class MarkdownGenerator:
             dev_cmd = f"npm run dev\n# or: node {entry_file}"
             prod_cmd = f"npm start\n# or: node {entry_file}"
 
+        onboarding_intro = (
+            f"{ai_sections['developer_onboarding']}\n\n"
+            if ai_sections and ai_sections.get("developer_onboarding")
+            else ""
+        )
         guide_md = (
             f"## 9. Getting Started, Installation & Execution Guide\n\n"
+            f"{onboarding_intro}"
             f"### Prerequisites\n\n"
             f"- **Runtime:** { 'Python 3.10+' if is_python else 'Node.js (v18.x or LTS) and npm' }\n"
             f"- **Database:** { 'MongoDB instance (Local or MongoDB Atlas cluster)' if has_mongo else 'Database instance' }\n"

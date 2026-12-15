@@ -277,3 +277,21 @@ def get_repository_languages(
             detail=f"Repository not found: {repository_id}",
         )
     return service.get_repository_languages(repository_id)
+
+
+@router.delete(
+    "/repositories/{repository_id}",
+    summary="Delete a repository",
+    description="Delete a repository and all associated metadata, graph nodes, and local workspace files.",
+)
+def delete_repository(
+    repository_id: int,
+    service: RepositoryService = Depends(_get_service),
+):
+    deleted = service.delete_repository(repository_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Repository not found: {repository_id}",
+        )
+    return {"status": "deleted", "repository_id": repository_id}
