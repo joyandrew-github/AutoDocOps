@@ -165,3 +165,73 @@ async def github_webhook(
         job_id=result.get("job_id"),
         reason=result.get("reason"),
     )
+
+
+@router.get(
+    "/github/monitoring",
+    summary="Latest commits for connected repositories",
+    description="Fetch the latest commit for each connected GitHub repository.",
+)
+def get_repository_monitoring(db: Session = Depends(get_db)):
+    import httpx
+    from sqlalchemy import desc
+    from app.models.github import ConnectedRepository, RepositorySync
+
+    repos = (
+        db.query(ConnectedRepository)
+        .filter(ConnectedRepository.is_active.is_(True))
+        .order_by(desc(ConnectedRepository.last_synced_at), desc(ConnectedRepository.created_at))
+        .all()
+    )
+
+    results = []
+    with httpx.Client(timeout=4.0, headers={"User-Agent": "AutoDocOps", "Accept": "application/vnd.github+json"}) as client:
+        for cr in repos:
+            branch = cr.selected_branch or cr.default_branch or "main"
+            item = {
+                "connected_repo_id": cr.id,
+                "repository_id": cr.repository_id,
+                "full_name": cr.full_name,
+                "branch": branch,
+                "sync_status": cr.sync_status,
+                "commit_sha": None,
+                "commit_message": None,
+                "commit_author": None,
+                "commit_date": cr.last_synced_at.isoformat() if cr.last_synced_at else None,
+                "commit_url": None,
+            }
+
+            try:
+                resp = client.get(
+                    f"https://api.github.com/repos/{cr.full_name}/commits",
+                    params={"sha": branch, "per_page": 1},
+                )
+                if resp.status_code == 200:
+                    commits = resp.json()
+                    if isinstance(commits, list) and commits:
+                        c0 = commits[0]
+                        commit_meta = c0.get("commit", {})
+                        author_meta = commit_meta.get("author") or {}
+                        item["commit_sha"] = (c0.get("sha") or "")[:7]
+                        item["commit_message"] = (commit_meta.get("message") or "").split("\n")[0]
+                        item["commit_author"] = author_meta.get("name") or (c0.get("author") or {}).get("login")
+                        item["commit_date"] = author_meta.get("date")
+                        item["commit_url"] = c0.get("html_url")
+            except Exception as e:
+                logger.debug(f"GitHub commit fetch failed for {cr.full_name}: {e}")
+
+            if not item["commit_sha"]:
+                latest_sync = (
+                    db.query(RepositorySync)
+                    .filter(RepositorySync.connected_repository_id == cr.id)
+                    .order_by(desc(RepositorySync.created_at))
+                    .first()
+                )
+                if latest_sync and latest_sync.commit_sha:
+                    item["commit_sha"] = latest_sync.commit_sha[:7]
+                    item["commit_message"] = f"Synced {latest_sync.sync_type} on {branch}"
+
+            results.append(item)
+
+    results.sort(key=lambda x: x.get("commit_date") or "", reverse=True)
+    return results
