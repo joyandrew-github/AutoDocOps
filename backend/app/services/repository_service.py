@@ -66,14 +66,22 @@ class RepositoryService:
         )
 
         try:
-            # Pull latest changes before scanning
+            # Clone or pull latest changes into temporary workspace before scanning
+            scan_path = repository.local_path
             try:
-                self.git_manager.clone_or_pull(repository.url)
+                local_path, branch = self.git_manager.clone_or_pull(repository.url)
+                scan_path = str(local_path)
+                if repository.local_path != scan_path or (branch and repository.default_branch != branch):
+                    self.repo.update_repository(
+                        repository,
+                        local_path=scan_path,
+                        default_branch=branch or repository.default_branch,
+                    )
             except GitError as e:
                 logger.warning(f"Pull failed before scan, proceeding with existing code: {e}")
 
             # Run scanner
-            result = self.scanner.scan(repository.local_path)
+            result = self.scanner.scan(scan_path)
 
             if result.error:
                 self.repo.update_scan(
@@ -208,3 +216,40 @@ class RepositoryService:
 
     def get_latest_scan(self, repository_id: int) -> RepositoryScan | None:
         return self.repo.get_latest_scan(repository_id)
+
+    def delete_repository(self, repository_id: int) -> bool:
+        """Delete a repository and all associated PostgreSQL, Neo4j, and local workspace data."""
+        repository = self.repo.get_repository_by_id(repository_id)
+        if not repository:
+            return False
+
+        # 1. Clean up any local workspace directory
+        self.git_manager.cleanup_path(repository.local_path)
+
+        # 2. Delete Neo4j graph nodes & relationships for this repository
+        try:
+            from app.db.neo4j import get_neo4j_client
+            neo4j = get_neo4j_client()
+            if neo4j and neo4j.driver:
+                with neo4j.get_session() as session:
+                    session.run(
+                        "MATCH (n {repository_id: $repo_id}) DETACH DELETE n",
+                        repo_id=repository_id,
+                    )
+        except Exception as e:
+            logger.warning(f"Failed to clean Neo4j graph for repository {repository_id}: {e}")
+
+        # 3. Delete any ConnectedRepository rows referencing this repository
+        try:
+            from app.models.github import ConnectedRepository
+            self.repo.db.query(ConnectedRepository).filter(
+                ConnectedRepository.repository_id == repository_id
+            ).delete(synchronize_session=False)
+        except Exception as e:
+            logger.warning(f"Failed to delete connected_repositories for repo {repository_id}: {e}")
+
+        # 4. Delete Repository row (cascades scans, files, AST nodes, docs, architecture, etc.)
+        self.repo.db.delete(repository)
+        self.repo.db.commit()
+        logger.info(f"Deleted repository {repository_id} ({repository.name}) from DB, Neo4j, and local disk")
+        return True

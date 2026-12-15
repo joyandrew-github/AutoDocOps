@@ -185,6 +185,7 @@ class ParserService:
 
         except Exception as e:
             logger.error(f"Parsing failed for repository {repository_id}: {e}")
+            self.db.rollback()
             self.parser_repo.update_parser_run(
                 run,
                 status="failed",
@@ -288,11 +289,16 @@ class ParserService:
         """Store all parsed nodes to the database."""
         base = {"file_id": file_id, "parser_run_id": parser_run_id}
 
+        def _trunc(val: str | None, limit: int = 490) -> str | None:
+            if val is None:
+                return None
+            return val if len(val) <= limit else val[:limit]
+
         if result.functions:
             self.parser_repo.bulk_create_functions([
-                {**base, "name": f.name, "start_line": f.start_line, "end_line": f.end_line,
+                {**base, "name": _trunc(f.name), "start_line": f.start_line, "end_line": f.end_line,
                  "start_column": f.start_column, "end_column": f.end_column,
-                 "parameters": f.parameters, "return_type": f.return_type,
+                 "parameters": f.parameters, "return_type": _trunc(f.return_type),
                  "decorators": f.decorators, "is_async": f.is_async,
                  "is_generator": f.is_generator, "docstring": f.docstring,
                  "body_start_line": f.body_start_line, "body_end_line": f.body_end_line}
@@ -301,7 +307,7 @@ class ParserService:
 
         if result.classes:
             self.parser_repo.bulk_create_classes([
-                {**base, "name": c.name, "start_line": c.start_line, "end_line": c.end_line,
+                {**base, "name": _trunc(c.name), "start_line": c.start_line, "end_line": c.end_line,
                  "start_column": c.start_column, "end_column": c.end_column,
                  "bases": c.bases, "decorators": c.decorators, "docstring": c.docstring,
                  "is_abstract": c.is_abstract, "interfaces": c.interfaces}
@@ -310,10 +316,10 @@ class ParserService:
 
         if result.methods:
             self.parser_repo.bulk_create_methods([
-                {**base, "name": m.name, "start_line": m.start_line, "end_line": m.end_line,
+                {**base, "name": _trunc(m.name), "start_line": m.start_line, "end_line": m.end_line,
                  "start_column": m.start_column, "end_column": m.end_column,
-                 "class_name": m.class_name, "parameters": m.parameters,
-                 "return_type": m.return_type, "decorators": m.decorators,
+                 "class_name": _trunc(m.class_name, 250), "parameters": m.parameters,
+                 "return_type": _trunc(m.return_type), "decorators": m.decorators,
                  "is_async": m.is_async, "is_static": m.is_static,
                  "is_constructor": m.is_constructor, "docstring": m.docstring}
                 for m in result.methods
@@ -321,27 +327,27 @@ class ParserService:
 
         if result.imports:
             self.parser_repo.bulk_create_imports([
-                {**base, "name": i.name, "start_line": i.start_line, "end_line": i.end_line,
+                {**base, "name": _trunc(i.name), "start_line": i.start_line, "end_line": i.end_line,
                  "start_column": i.start_column, "end_column": i.end_column,
-                 "module": i.module, "alias": i.alias,
+                 "module": _trunc(i.module), "alias": _trunc(i.alias, 250),
                  "is_default": i.is_default, "is_wildcard": i.is_wildcard}
                 for i in result.imports
             ])
 
         if result.exports:
             self.parser_repo.bulk_create_exports([
-                {**base, "name": e.name, "start_line": e.start_line, "end_line": e.end_line,
+                {**base, "name": _trunc(e.name), "start_line": e.start_line, "end_line": e.end_line,
                  "start_column": e.start_column, "end_column": e.end_column,
-                 "is_default": e.is_default, "exported_type": e.exported_type}
+                 "is_default": e.is_default, "exported_type": _trunc(e.exported_type, 100)}
                 for e in result.exports
             ])
 
         if result.variables:
             self.parser_repo.bulk_create_variables([
-                {**base, "name": v.name, "start_line": v.start_line, "end_line": v.end_line,
+                {**base, "name": _trunc(v.name), "start_line": v.start_line, "end_line": v.end_line,
                  "start_column": v.start_column, "end_column": v.end_column,
-                 "var_type": v.var_type, "is_constant": v.is_constant,
-                 "scope": v.scope, "initial_value": v.initial_value}
+                 "var_type": _trunc(v.var_type, 250), "is_constant": v.is_constant,
+                 "scope": _trunc(v.scope, 100), "initial_value": v.initial_value}
                 for v in result.variables
             ])
 

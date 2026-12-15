@@ -112,7 +112,8 @@ class GitHubService:
         )
         logger.info(f"Connected repository {cleaned_name} (id={cr.id})")
 
-        # Automatically clone and ingest core repository
+        # Automatically clone and ingest core repository (ephemeral local workspace)
+        core_repo = None
         try:
             from app.services.repository_service import RepositoryService
             from app.engines.parser_engine.parser_service import ParserService
@@ -129,18 +130,41 @@ class GitHubService:
             ParserService(self.db).parse_repository(core_repo.id)
             ArchitectureService(self.db).generate_architecture(core_repo.id)
             DocumentationService(self.db).generate_documentation(core_repo.id)
-            logger.info(f"Auto-ingested and generated architecture/docs for {cleaned_name} (repo_id={core_repo.id})")
+            from app.db.neo4j import get_neo4j_client
+            from app.engines.graph_engine.graph_sync_service import GraphSyncService
+            GraphSyncService(self.db, get_neo4j_client()).sync_repository(core_repo.id)
+            logger.info(f"Auto-ingested, generated architecture, docs, and knowledge graph for {cleaned_name} (repo_id={core_repo.id})")
         except Exception as e:
             logger.error(f"Auto-ingestion error for {cleaned_name}: {e}")
+        finally:
+            if core_repo and core_repo.local_path:
+                from app.services.git_manager import GitManager
+                GitManager().cleanup_path(core_repo.local_path)
 
         return {"id": cr.id, "status": "connected", "webhook_secret": webhook_secret}
 
     def disconnect_repository(self, repo_id: int) -> dict:
-        ok = self.gh_repo.disconnect_repository(repo_id)
-        if ok:
-            logger.info(f"Disconnected repository id={repo_id}")
-            return {"status": "disconnected"}
-        return {"status": "not_found"}
+        from app.models.github import ConnectedRepository
+        from app.services.repository_service import RepositoryService
+
+        cr = self.db.query(ConnectedRepository).filter(
+            (ConnectedRepository.id == repo_id) | (ConnectedRepository.repository_id == repo_id)
+        ).first()
+        if not cr:
+            # Fallback: try deleting directly as core Repository id
+            if RepositoryService(self.db).delete_repository(repo_id):
+                return {"status": "disconnected"}
+            return {"status": "not_found"}
+
+        linked_repo_id = cr.repository_id
+        if linked_repo_id:
+            RepositoryService(self.db).delete_repository(linked_repo_id)
+        else:
+            self.db.delete(cr)
+            self.db.commit()
+
+        logger.info(f"Disconnected and removed repository id={repo_id} (linked_repo_id={linked_repo_id})")
+        return {"status": "disconnected"}
 
     def get_connected_repositories(self, account_id: int) -> list[dict]:
         from app.models.github import ConnectedRepository
@@ -210,18 +234,22 @@ class GitHubService:
                 ParserService(self.db).parse_repository(cr.repository_id)
                 ArchitectureService(self.db).generate_architecture(cr.repository_id)
                 DocumentationService(self.db).generate_documentation(cr.repository_id)
+                from app.db.neo4j import get_neo4j_client
+                from app.engines.graph_engine.graph_sync_service import GraphSyncService
+                GraphSyncService(self.db, get_neo4j_client()).sync_repository(cr.repository_id)
 
             duration = round(time.time() - start, 3)
             self.gh_repo.update_sync(sync,
                 status="completed",
                 duration_seconds=duration,
-                pipeline_steps={"scan": "ok", "parse": "ok", "architecture": "ok", "docs": "ok"},
+                pipeline_steps={"scan": "ok", "parse": "ok", "graph": "ok", "architecture": "ok", "docs": "ok"},
                 completed_at=datetime.now(timezone.utc),
             )
             self.gh_repo.update_connected_repo(cr, sync_status="synced",
                                                last_synced_at=datetime.now(timezone.utc))
             return {"status": "completed", "sync_id": sync.id, "duration": duration}
         except Exception as e:
+            self.db.rollback()
             duration = round(time.time() - start, 3)
             self.gh_repo.update_sync(sync, status="failed", error_message=str(e),
                                      duration_seconds=duration,
@@ -229,6 +257,12 @@ class GitHubService:
             self.gh_repo.update_connected_repo(cr, sync_status="failed")
             logger.error(f"Sync failed for repo {cr.full_name}: {e}")
             return {"status": "failed", "error": str(e)}
+        finally:
+            if cr.repository_id:
+                repo_obj = RepositoryService(self.db).get_repository(cr.repository_id)
+                if repo_obj and repo_obj.local_path:
+                    from app.services.git_manager import GitManager
+                    GitManager().cleanup_path(repo_obj.local_path)
 
     def select_branch(self, connected_repo_id: int, branch: str) -> dict:
         cr = self.gh_repo.get_connected_repo(connected_repo_id)
