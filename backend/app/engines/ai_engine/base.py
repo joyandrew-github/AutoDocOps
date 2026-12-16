@@ -21,6 +21,7 @@ class AgentContext:
     conversation_id: str | None = None
     user_message: str = ""
     selected_entities: list[str] = field(default_factory=list)
+    model: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def clone(self, **overrides) -> "AgentContext":
@@ -29,6 +30,7 @@ class AgentContext:
             conversation_id=overrides.get("conversation_id", self.conversation_id),
             user_message=overrides.get("user_message", self.user_message),
             selected_entities=overrides.get("selected_entities", list(self.selected_entities)),
+            model=overrides.get("model", self.model),
             metadata={**self.metadata, **overrides.get("metadata", {})},
         )
 
@@ -90,10 +92,12 @@ class BaseAgent:
 # ------------------------------------------------------------------
 
 class ConversationMemory:
-    """In-memory conversation history per conversation id."""
+    """In-memory conversation history per conversation id (shared across requests)."""
+
+    _shared_conversations: dict[str, list[dict]] = {}
 
     def __init__(self):
-        self._conversations: dict[str, list[dict]] = {}
+        self._conversations = ConversationMemory._shared_conversations
 
     def get_or_create(self, conversation_id: str | None = None) -> str:
         cid = conversation_id or str(uuid.uuid4())

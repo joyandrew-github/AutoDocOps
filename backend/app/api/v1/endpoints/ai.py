@@ -43,6 +43,7 @@ def ai_chat(
         conversation_id=request.conversation_id,
         user_message=request.message,
         selected_entities=request.selected_entities,
+        model=request.model,
     )
     try:
         resp = orchestrator.chat(ctx)
@@ -96,6 +97,7 @@ def ai_execute(
         conversation_id=request.conversation_id,
         user_message=request.message,
         selected_entities=request.selected_entities,
+        model=request.model,
     )
     plan = [{"agent": s.agent, "task": s.task} for s in request.plan] if request.plan else None
     try:
@@ -166,8 +168,13 @@ def ai_stream(
         conversation_id=request.conversation_id,
         user_message=request.message,
         selected_entities=request.selected_entities,
+        model=request.model,
     )
     return StreamingResponse(
         orchestrator.stream(ctx),
-        media_type="text/plain",
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+        },
     )

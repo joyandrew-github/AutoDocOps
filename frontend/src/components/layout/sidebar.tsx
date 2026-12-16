@@ -24,7 +24,7 @@ const navItems = [
 
 export function Sidebar() {
   const pathname = usePathname()
-  const { sidebarOpen, toggleSidebar, theme, setTheme } = useAppStore()
+  const { sidebarOpen, toggleSidebar, theme, setTheme, navigatingTo, startNavigation } = useAppStore()
 
   return (
     <aside className={cn(
@@ -40,14 +40,23 @@ export function Sidebar() {
 
       <nav className="flex-1 py-4 space-y-1 px-2 overflow-y-auto">
         {navItems.map((item) => {
-          const isActive = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href)
+          const isCurrentRoute = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href)
+          const isActive = navigatingTo ? navigatingTo === item.href : isCurrentRoute
           return (
-            <Link key={item.href} href={item.href}
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => {
+                if (!isCurrentRoute) {
+                  startNavigation(item.href)
+                }
+              }}
               className={cn(
                 'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
                 isActive ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
                 !sidebarOpen && 'justify-center px-2'
-              )}>
+              )}
+            >
               <item.icon className="h-4 w-4 shrink-0" />
               {sidebarOpen && <span>{item.label}</span>}
             </Link>

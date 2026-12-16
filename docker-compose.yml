@@ -21,6 +21,7 @@ services:
   neo4j:
     image: neo4j:5.15-community
     container_name: autodocops-neo4j
+    entrypoint: ["sh", "-c", "rm -f /var/lib/neo4j/run/*.pid && exec tini -g -- /startup/docker-entrypoint.sh neo4j"]
     environment:
       NEO4J_AUTH: neo4j/neo4j_password
       NEO4J_dbms_memory_pagecache_size: 1G

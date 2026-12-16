@@ -173,6 +173,7 @@ async def github_webhook(
     description="Fetch the latest commit for each connected GitHub repository.",
 )
 def get_repository_monitoring(db: Session = Depends(get_db)):
+    from typing import Any
     import httpx
     from sqlalchemy import desc
     from app.models.github import ConnectedRepository, RepositorySync
@@ -184,11 +185,11 @@ def get_repository_monitoring(db: Session = Depends(get_db)):
         .all()
     )
 
-    results = []
+    results: list[dict[str, Any]] = []
     with httpx.Client(timeout=4.0, headers={"User-Agent": "AutoDocOps", "Accept": "application/vnd.github+json"}) as client:
         for cr in repos:
             branch = cr.selected_branch or cr.default_branch or "main"
-            item = {
+            item: dict[str, Any] = {
                 "connected_repo_id": cr.id,
                 "repository_id": cr.repository_id,
                 "full_name": cr.full_name,
@@ -227,8 +228,8 @@ def get_repository_monitoring(db: Session = Depends(get_db)):
                     .order_by(desc(RepositorySync.created_at))
                     .first()
                 )
-                if latest_sync and latest_sync.commit_sha:
-                    item["commit_sha"] = latest_sync.commit_sha[:7]
+                if latest_sync and latest_sync.commit_hash:
+                    item["commit_sha"] = latest_sync.commit_hash[:7]
                     item["commit_message"] = f"Synced {latest_sync.sync_type} on {branch}"
 
             results.append(item)

@@ -247,9 +247,12 @@ export default function DashboardPage() {
                     contentStyle={{
                       backgroundColor: 'hsl(var(--card))',
                       borderColor: 'hsl(var(--border))',
+                      color: 'hsl(var(--foreground))',
                       borderRadius: '8px',
                       fontSize: '12px',
                     }}
+                    labelStyle={{ color: 'hsl(var(--foreground))', fontWeight: 600 }}
+                    itemStyle={{ color: 'hsl(var(--foreground))' }}
                   />
                   <Legend wrapperStyle={{ fontSize: '12px' }} />
                   <Bar dataKey="Files" fill="#06b6d4" radius={[4, 4, 0, 0]} />
@@ -293,9 +296,12 @@ export default function DashboardPage() {
                     contentStyle={{
                       backgroundColor: 'hsl(var(--card))',
                       borderColor: 'hsl(var(--border))',
+                      color: 'hsl(var(--foreground))',
                       borderRadius: '8px',
                       fontSize: '12px',
                     }}
+                    labelStyle={{ color: 'hsl(var(--foreground))', fontWeight: 600 }}
+                    itemStyle={{ color: 'hsl(var(--foreground))' }}
                   />
                   <Legend wrapperStyle={{ fontSize: '12px' }} />
                 </PieChart>

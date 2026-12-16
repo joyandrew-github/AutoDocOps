@@ -8,6 +8,7 @@ class AIChatRequest(BaseModel):
     repository_id: int | None = None
     conversation_id: str | None = None
     selected_entities: list[str] = []
+    model: str | None = None
 
 
 class AIChatResponse(BaseModel):
