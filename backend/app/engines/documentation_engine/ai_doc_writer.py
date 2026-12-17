@@ -32,9 +32,9 @@ class AIDocWriter:
     """Generates executive-grade technical documentation prose via LLM."""
 
     def __init__(self):
-        self.api_key = settings.LLM_API_KEY or settings.OPENAI_API_KEY
-        self.base_url = settings.LLM_BASE_URL
-        self.model = settings.LLM_MODEL
+        self.api_key = (settings.GEMINI_API_KEY or "").strip()
+        self.base_url = settings.GEMINI_BASE_URL
+        self.model = settings.GEMINI_MODEL
 
     def is_enabled(self) -> bool:
         return bool(self.api_key and self.api_key.strip())
@@ -147,7 +147,6 @@ class AIDocWriter:
                 temperature=0.35,
                 top_p=0.9,
                 max_tokens=8192,
-                extra_body={"chat_template_kwargs": {"enable_thinking": False}},
             )
 
             raw_text = (completion.choices[0].message.content or "").strip()

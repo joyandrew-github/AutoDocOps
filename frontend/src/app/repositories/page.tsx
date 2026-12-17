@@ -157,10 +157,27 @@ export default function RepositoriesPage() {
                         <div className="flex items-center gap-2.5 flex-wrap">
                           <CardTitle className="text-lg font-semibold">{repo.name}</CardTitle>
                           {repo.github_connected ? (
-                            <Badge variant="secondary" className="gap-1 text-xs bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
-                              <CheckCircle className="h-3 w-3" />
-                              Synced
-                            </Badge>
+                            repo.sync_status === 'synced' ? (
+                              <Badge variant="secondary" className="gap-1 text-xs bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
+                                <CheckCircle className="h-3 w-3" />
+                                Synced
+                              </Badge>
+                            ) : repo.sync_status === 'syncing' ? (
+                              <Badge variant="secondary" className="gap-1 text-xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20">
+                                <RefreshCw className="h-3 w-3 animate-spin" />
+                                Syncing
+                              </Badge>
+                            ) : repo.sync_status === 'failed' ? (
+                              <Badge variant="secondary" className="gap-1 text-xs bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20">
+                                <XCircle className="h-3 w-3" />
+                                Failed
+                              </Badge>
+                            ) : (
+                              <Badge variant="secondary" className="gap-1 text-xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20">
+                                <Clock className="h-3 w-3" />
+                                Pending
+                              </Badge>
+                            )
                           ) : (
                             <Badge variant="outline" className="text-xs">Local</Badge>
                           )}

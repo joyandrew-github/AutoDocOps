@@ -6,6 +6,7 @@ import concurrent.futures
 from pathlib import Path
 from typing import Generator
 from openai import OpenAI
+from openai.types.chat import ChatCompletionMessageParam
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.engines.ai_engine.base import BaseAgent, AgentContext, AgentResponse, ConversationMemory
@@ -241,7 +242,7 @@ class AgentOrchestrator:
                         continue
         return None
 
-    def _build_llm_messages(self, context: AgentContext, agent: BaseAgent) -> list[dict[str, str]]:
+    def _build_llm_messages(self, context: AgentContext, agent: BaseAgent) -> list[ChatCompletionMessageParam]:
         repo_context = self._build_repo_context(context)
         system_prompt = (
             f"You are AutoDocOps AI ({agent.name.replace('_', ' ')}: {agent.description}). "
@@ -251,15 +252,18 @@ class AgentOrchestrator:
             "Never invent file paths, symbols, or code that are not present in the context.\n\n"
             f"=== LIVE REPOSITORY CONTEXT ===\n{repo_context}"
         )
-        messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+        messages: list[ChatCompletionMessageParam] = [{"role": "system", "content": system_prompt}]
         history = self.memory.get_history(context.conversation_id or "", limit=10)
         # History already includes the current user message at the end; include prior turns first
         prior = history[:-1] if history and history[-1].get("role") == "user" else history
         for msg in prior:
-            role = "assistant" if msg.get("role") == "agent" else "user"
             content = (msg.get("content") or "").strip()
-            if content:
-                messages.append({"role": role, "content": content[:3000]})
+            if not content:
+                continue
+            if msg.get("role") == "agent":
+                messages.append({"role": "assistant", "content": content[:3000]})
+            else:
+                messages.append({"role": "user", "content": content[:3000]})
         messages.append({"role": "user", "content": context.user_message})
         return messages
 
@@ -361,7 +365,7 @@ class AgentOrchestrator:
         return responses
 
     def _execute_parallel(self, context: AgentContext, plan: list[dict], cid: str) -> list[AgentResponse]:
-        responses: list[AgentResponse] = [None] * len(plan)
+        responses: list[AgentResponse | None] = [None] * len(plan)
 
         def _run(idx: int, step: dict) -> tuple[int, AgentResponse]:
             agent = self.registry.get(step["agent"])
@@ -377,7 +381,7 @@ class AgentOrchestrator:
                 responses[idx] = resp
                 self.memory.add_agent_message(cid, resp.agent_name, resp.content)
 
-        return responses
+        return [r for r in responses if r is not None]
 
     # ------------------------------------------------------------------
     # Stream — incremental streaming response

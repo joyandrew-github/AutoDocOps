@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     GLM_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
     GLM_API_KEY: str = ""
     GLM_MODEL: str = "z-ai/glm-5.3-flash"
+    GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
+    GROQ_API_KEY: str = ""
+    GROQ_MODEL: str = "openai/gpt-oss-120b"
     EMBEDDING_BATCH_SIZE: int = 100
     EMBEDDING_MAX_TOKENS: int = 8191
     CHUNK_SIZE: int = 512
